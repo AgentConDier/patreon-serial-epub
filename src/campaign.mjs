@@ -11,7 +11,7 @@ export async function resolveCampaignId(page, slug) {
   const found = await page.evaluate(() => {
     const html = document.documentElement.innerHTML
     const hits = [
-      ...html.matchAll(/"campaign"[^}]{0,80}?"id"\s*:\s*"?(\d{4,9})"?/g),
+      ...html.matchAll(/\\?"campaign\\?"\s*:[^}]{0,80}?\\?"id\\?"\s*:\s*\\?"?(\d{4,9})\\?"?/g),
       ...html.matchAll(/campaign_id["=:\s%5D]+(\d{4,9})/g),
     ].map((m) => m[1])
     // Most-frequent id wins; stray ids appear in ads and recommendations.
