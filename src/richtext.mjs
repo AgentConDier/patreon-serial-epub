@@ -38,7 +38,9 @@ function block(node) {
     case 'heading': {
       const level = node.attrs?.level ?? 2
       // The post title is the H1, so author headings nest one level below it.
-      return `${'#'.repeat(Math.min(level + 1, 6))} ${(node.content ?? []).map(inline).join('')}`
+      const linePrefix = `${'#'.repeat(Math.min(level + 1, 6))} `
+      // In case the heading contains line breaks, prefix each line instead of just the first
+      return (node.content ?? []).map(inline).join('').split("\n").map(s=>linePrefix+s).join("\n")
     }
     case 'blockquote':
       return (node.content ?? [])
