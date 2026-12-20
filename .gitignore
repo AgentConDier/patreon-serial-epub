@@ -3,5 +3,6 @@ node_modules/
 content/
 out/
 *.epub
-book.config.json
+*.config.json
 .DS_Store
+*.swp
