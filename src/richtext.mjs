@@ -9,17 +9,26 @@ const ESCAPE = /([\\`*_[\]#])/g
 
 const escapeMd = (s) => s.replace(ESCAPE, '\\$1')
 
+const SURROUND_SPACE = /^(\s*)(\S(?:[\s\S]*\S)?)(\s*)$/
+function splitSurroundSpace(s) {
+  let match = s.match(SURROUND_SPACE)
+  if (match) {
+    return match.slice(1,4)
+  }
+  return ["", s, ""]
+}
+
 function inline(node) {
   if (node.type === 'hardBreak') return '  \n'
   if (node.type !== 'text') return (node.content ?? []).map(inline).join('')
 
-  let text = escapeMd(node.text ?? '')
+  let [ls, text, ts] = splitSurroundSpace(escapeMd(node.text ?? ''))
   for (const mark of node.marks ?? []) {
     if (mark.type === 'bold') text = `**${text}**`
     else if (mark.type === 'italic') text = `*${text}*`
     else if (mark.type === 'underline') text = `<u>${text}</u>`
   }
-  return text
+  return ls+text+ts
 }
 
 function block(node) {
