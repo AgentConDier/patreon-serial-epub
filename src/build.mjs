@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
-import { CH_DIR, OUT_DIR } from './paths.mjs'
+import { imageLookup } from './media.mjs'
+import { CH_DIR, OUT_DIR, MEDIA_DIR } from './paths.mjs'
 import { main } from './cli.mjs'
 
 await main(async () => {
@@ -24,18 +25,27 @@ await main(async () => {
   const today = new Date().toISOString().slice(0, 10)
   const escape = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   const metaPath = join(OUT_DIR, 'epub-metadata.yaml')
+  let metaData = [
+    '---',
+    `title: "${escape(cfg.title)}"`,
+    `creator: "${escape(cfg.author)}"`,
+    'language: en-US',
+    `date: "${today}"`,
+    `description: "Serialized Patreon posts, compiled ${today} for personal offline reading."`,
+  ]
+  let cover = readdirSync(MEDIA_DIR).filter(f => f.startsWith(`cover${cfg.collectionId}_`))[0]
+  if (cover) {
+    cover = imageLookup(cover)
+    if (cover) {
+      metaData.push(`cover-image: "${escape(cover)}"`)
+    }
+  }
+  metaData.push("---")
+  metaData.push("")
+
   writeFileSync(
     metaPath,
-    [
-      '---',
-      `title: "${escape(cfg.title)}"`,
-      `creator: "${escape(cfg.author)}"`,
-      'language: en-US',
-      `date: "${today}"`,
-      `description: "Serialized Patreon posts, compiled ${today} for personal offline reading."`,
-      '---',
-      '',
-    ].join('\n'),
+    metaData.join('\n'),
   )
 
   const outFile = join(OUT_DIR, `${cfg.outputName}.epub`)

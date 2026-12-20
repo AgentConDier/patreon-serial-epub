@@ -8,14 +8,19 @@ import {
   readdirSync,
   rmSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, basename, relative } from 'node:path'
 import { launch, isLoggedIn } from './browser.mjs'
 import { apiGet } from './api.mjs'
+import { imageLookup, downloadImage } from './media.mjs'
 import { listPosts, listCollection } from './posts.mjs'
 import { loadConfig } from './config.mjs'
 import { docToMarkdown } from './richtext.mjs'
-import { RAW_DIR, CH_DIR } from './paths.mjs'
+import { RAW_DIR, CH_DIR, MEDIA_DIR } from './paths.mjs'
 import { main } from './cli.mjs'
+
+/* Use a downscaled version of the cover image instead of the original, if its largest dimension exceeds the threshold */
+const ALTERNATE_COVER_THRESHOLD = 2000
+const ALTERNATE_COVER = "default_large"
 
 const slug = (s) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
@@ -90,13 +95,21 @@ function toMarkdown(raw) {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
-  return `# ${raw.title}\n\n${body}\n`
+  let images = []
+  if (raw.images) {
+    for (const i of raw.images) {
+      images.push(`![${basename(i)}](${join(MEDIA_DIR,i)})\n`)
+    }
+  }
+
+  return `# ${raw.title}\n${images.join("")}\n${body}\n`
 }
 
 await main(async () => {
   const cfg = loadConfig()
   mkdirSync(RAW_DIR, { recursive: true })
   mkdirSync(CH_DIR, { recursive: true })
+  mkdirSync(MEDIA_DIR, { recursive: true })
 
   const ctx = await launch(true)
   try {
@@ -109,8 +122,45 @@ await main(async () => {
       ? await collectionPosts(page, cfg)
       : await feedPosts(page, cfg)
 
+    if (cfg.collectionId) {
+      const collection = await apiGet(
+        page,
+        `/api/collection/${cfg.collectionId}?include=cover_media&json-api-version=1.0&json-api-use-default-includes=false`,
+      )
+      const attrs = collection.data?.attributes ?? {}
+      const thumbnail = attrs.thumbnail
+      const media_id = collection.data?.relationships?.cover_media?.data?.id ?? null
+      if (thumbnail && media_id) {
+        let cover_url
+        if (Math.max(thumbnail.width, thumbnail.height) > ALTERNATE_COVER_THRESHOLD) {
+          cover_url = thumbnail[ALTERNATE_COVER]
+          if (!cover_url) {
+            const choices = Object.keys(thumbnail).filter(k => !(k=="width"||k=="height"))
+            throw Error(`${ALTERNATE_COVER} cover image not available. Use one of: ${choices.join(", ")}`)
+          }
+        } else {
+          cover_url = thumbnail.original
+        }
+        const cover_prefix = `cover${cfg.collectionId}_${media_id}`
+        if (!imageLookup(cover_prefix)) {
+          await downloadImage(page, cover_url, cover_prefix)
+          console.log(`Downloaded new cover image (mediaId ${media_id})`)
+          // Clean up any other, now outdated covers for this collection
+          const old_covers = readdirSync(MEDIA_DIR).filter(
+            (f) => f.startsWith(`cover${cfg.collectionId}_`) && f != cover_prefix
+          )
+          for (const c of old_covers) {
+            rmSync(join(MEDIA_DIR, c), {"recursive": true})
+          }
+        }
+      } else {
+        console.log(`No cover found for collectionId ${cfg.collectionId}`)
+      }
+    }
+
     let downloaded = 0
     let locked = 0
+    let downloadedImages = 0
     for (const post of selected) {
       const rawPath = join(RAW_DIR, `${post.id}.json`)
       if (existsSync(rawPath)) continue
@@ -124,11 +174,43 @@ await main(async () => {
       const detail = await apiGet(
         page,
         `/api/posts/${post.id}?json-api-version=1.0&json-api-use-default-includes=false&include=%5B%5D` +
-          `&fields%5Bpost%5D=title%2Ccontent%2Ccontent_json_string%2Cpublished_at%2Curl`,
+          `&fields%5Bpost%5D=title%2Ccontent%2Ccontent_json_string%2Cpublished_at%2Curl%2Cpost_type%2Cpost_metadata%2Cpost_file`,
       )
       const attrs = detail.data?.attributes ?? {}
-      const doc = attrs.content_json_string ? JSON.parse(attrs.content_json_string) : null
-      if (!doc && !attrs.content) {
+      let doc = attrs.content_json_string ? JSON.parse(attrs.content_json_string) : null
+
+      let images = null
+      if (attrs.post_type == "image_file") {
+        const media_ids = attrs.post_metadata?.image_order.map(mi => Number(mi)) ?? []
+        let extracted_images = {}
+        const post_file = attrs.post_file
+        if (post_file) {
+          extracted_images[post_file.media_id] = post_file.url
+        }
+        if (media_ids.filter(mi => !extracted_images.hasOwnProperty(mi)).length > 0) {
+          console.log(`Warning: Image extraction is incomplete for post ${post.id} ${attrs.title}`)
+        }
+        images = []
+        for (const mi of media_ids) {
+          if (!extracted_images.hasOwnProperty(mi)) {
+            console.log(`Warning: Missing image URL for mediaId ${mi}; extraction failed`)
+            continue
+          }
+          const imageName = `${post.id}_${mi}`
+          try {
+            let imagePath = imageLookup(imageName)
+            if (!imagePath) {
+              imagePath = await downloadImage(page, extracted_images[mi], imageName)
+              downloadedImages++
+            }
+            images.push(relative(MEDIA_DIR, imagePath))
+          } catch (error) {
+            console.log(`Warning: Failed to download image with mediaId ${mi}. It will be missing!\nCaused by: ${error}`)
+          }
+        }
+      }
+
+      if (!doc && !attrs.content && (!images || images.length < 1)) {
         console.log(`  skipped, no text in the post: ${post.title}`)
         continue
       }
@@ -146,6 +228,7 @@ await main(async () => {
             url: attrs.url,
             doc,
             html: attrs.content ?? null,
+            images,
           },
           null,
           2,
@@ -175,7 +258,7 @@ await main(async () => {
     for (const f of readdirSync(CH_DIR)) rmSync(join(CH_DIR, f))
     for (const { name, text } of rendered) writeFileSync(join(CH_DIR, name), text)
 
-    console.log(`${downloaded} new post(s) downloaded; ${rendered.length} section(s) ready.`)
+    console.log(`${downloaded} new post(s) and ${downloadedImages} new image(s) downloaded; ${rendered.length} section(s) ready.`)
     if (locked) console.log(`${locked} post(s) skipped — your membership tier cannot read them.`)
   } finally {
     await ctx.close()
