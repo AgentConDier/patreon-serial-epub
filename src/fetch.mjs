@@ -11,7 +11,7 @@ import {
 import { join, basename, relative } from 'node:path'
 import { launch, isLoggedIn } from './browser.mjs'
 import { apiGet } from './api.mjs'
-import { imageLookup, downloadImage } from './media.mjs'
+import { imageLookup, downloadImage, extractMediaFromPost } from './media.mjs'
 import { listPosts, listCollection } from './posts.mjs'
 import { loadConfig } from './config.mjs'
 import { docToMarkdown } from './richtext.mjs'
@@ -189,7 +189,19 @@ await main(async () => {
           extracted_images[post_file.media_id] = post_file.url
         }
         if (media_ids.filter(mi => !extracted_images.hasOwnProperty(mi)).length > 0) {
-          console.log(`Warning: Image extraction is incomplete for post ${post.id} ${attrs.title}`)
+          console.log(`Downloading post HTML page to extract media info for post ${post.id} ${attrs.title}`)
+          let additional_images
+          try {
+            additional_images = await extractMediaFromPost(page, attrs.url)
+          } catch (err) {
+            additional_images = {}
+            if (process.env.PSE_DEBUG) {
+              console.error(err)
+            } else {
+              console.log(`Failed with ${err.message}`)
+            }
+          }
+          Object.assign(extracted_images, additional_images)
         }
         images = []
         for (const mi of media_ids) {
