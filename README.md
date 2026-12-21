@@ -116,6 +116,61 @@ PSE_CONFIG=./other-book.config.json npm run update
 
 Copy `book.config.example.json` as a starting point, or run `init` and rename the result. Cached posts are shared across configs, so switching books doesn't re-download anything.
 
+## Post-processing (advanced)
+
+The `postprocess` option allows tweaking the intermediate markdown chapters (as the last step of the `fetch` subcommand). Post-processing is applied either to specific post IDs or to all posts.
+The general syntax is as follows:
+
+```json
+"postprocess": {
+  "0123456": [
+    {"op": "opname", "op-specific param": "parameter value"},
+    {"op": "second-op"}
+  ],
+  "all": [
+    {"op": ... }
+  ]
+}
+```
+
+### Available operations
+
+| Name | Parameters | Description
+|---|---|---|
+|`chaptersplit`|`expression`<br>`replacement`<br> `original_title`|Split a post into multiple chapters, by promoting matched lines to top-level headings<br>`expression` - string (regular expression) or array [regular expression, flags]. Evaluated per line, not on the whole text<br>`replacement` - modify the heading by doing a `replace(expression, replacement)` (optional)<br>`original_title` - integer; decide what to do with the original post title and the content before the first match. Possible values: 0 = keep (default); 1 = replace, move first match to beginning of document; 2 = replace, copy first match to beginning (only the copy becomes a h1)|
+|`insert`|`line`<br>`content`|Insert additional text before the specified line number<br>`line` - integer (line number), default 1 (= right after the chapter heading)<br>`content` - string (text to insert)|
+
+### Examples
+Inserting `Hello World` at the start of every chapter:
+```json
+"postprocess": {
+  "all": [
+    {"op": "insert", "content": "Hello World"}
+  ]
+}
+```
+
+Adding volume numbers to the table of contents (by adding an additional `h1` before the first chapter of each volume):
+```json
+"postprocess": {
+  "93658743": [
+    {"op": "insert", "line": 0, "content": "# Volume One"}
+  ],
+  "111385499": [
+    {"op": "insert", "line": 0, "content": "# Volume Two"}
+  ]
+}
+```
+
+Split a post containing multiple chapters (marked by `### Chapter 1 - Chapter Title` sub-headings) into discrete chapters for easier navigation, and convert chapter titles to `1. Chapter Title`:
+```json
+"postprocess": {
+  "93658743": [
+    {"op": "chaptersplit", "expression": "^#+ Chapter ([0-9]+) - ", "replacement": "$1. ", "original_title": 1}
+  ]
+}
+```
+
 ## License
 
 MIT — see [LICENSE](LICENSE). The license covers this code only, not anything you download with it.

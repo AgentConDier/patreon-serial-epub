@@ -15,6 +15,7 @@ import { imageLookup, downloadImage } from './media.mjs'
 import { listPosts, listCollection } from './posts.mjs'
 import { loadConfig } from './config.mjs'
 import { docToMarkdown } from './richtext.mjs'
+import { applyPostprocessing } from './postprocess.mjs'
 import { RAW_DIR, CH_DIR, MEDIA_DIR } from './paths.mjs'
 import { main } from './cli.mjs'
 
@@ -247,10 +248,15 @@ await main(async () => {
       const rawPath = join(RAW_DIR, `${post.id}.json`)
       if (!existsSync(rawPath)) continue
       const raw = JSON.parse(readFileSync(rawPath, 'utf8'))
+      let md = toMarkdown(raw)
+      if (cfg.postprocess) {
+        md = applyPostprocessing(md, cfg.postprocess.all ?? [])
+        md = applyPostprocessing(md, cfg.postprocess[String(post.id)] ?? [])
+      }
       n++
       rendered.push({
         name: `${String(n).padStart(3, '0')}-${slug(raw.title)}.md`,
-        text: toMarkdown(raw),
+        text: md,
       })
     }
 
