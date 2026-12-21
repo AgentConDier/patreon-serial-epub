@@ -82,6 +82,8 @@ Run `npm run list 200` to hear the whole collection read out in book order, numb
 
 **The browser won't start** — a previous run may still have it open: `pkill -f ff-profile`.
 
+**A nodejs error appears** — stack traces are hidden by default. If you need them for troubleshooting, set the `PSE_DEBUG` environment variable, e.g. `PSE_DEBUG=1 npm run ...`
+
 ## 1Password users (optional)
 
 If you have the [1Password CLI](https://developer.1password.com/docs/cli/) with desktop-app integration:
