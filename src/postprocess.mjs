@@ -1,7 +1,7 @@
 /* Helper function to throw an error if op is missing data */
 function requireParam(param, op) {
   if (!op.hasOwnProperty(param)) {
-    throw Error(`Missing required parameter '${param}' for ${op.op} post-processing`)
+    throw new Error(`Missing required parameter '${param}' for ${op.op} post-processing`)
   }
 }
 
@@ -79,7 +79,7 @@ function chaptersplit(text, op) {
       out = interleave(headings, parts)
       break
     default:
-      throw Error(`${op.op}: bad original_title value (expected 0, 1 or 2)`)
+      throw new Error(`${op.op}: bad original_title value (expected 0, 1 or 2)`)
   }
   return out.join("\n")
 }
@@ -105,11 +105,11 @@ const operations = {
 export function applyPostprocessing(text, ops) {
   for (const op of ops) {
     if (!op.op) {
-      throw Error(`Bad postProcessing definition: ${op}`)
+      throw new Error(`Bad postProcessing definition: ${op}`)
     }
     const fun = operations[op.op]
     if (!fun) {
-      throw Error(`Unknown postProcessing operation '${op.op}'`)
+      throw new Error(`Unknown postProcessing operation '${op.op}'`)
     }
     text = fun(text, op)
   }

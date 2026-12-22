@@ -137,7 +137,7 @@ await main(async () => {
           cover_url = thumbnail[ALTERNATE_COVER]
           if (!cover_url) {
             const choices = Object.keys(thumbnail).filter(k => !(k=="width"||k=="height"))
-            throw Error(`${ALTERNATE_COVER} cover image not available. Use one of: ${choices.join(", ")}`)
+            throw new Error(`${ALTERNATE_COVER} cover image not available. Use one of: ${choices.join(", ")}`)
           }
         } else {
           cover_url = thumbnail.original
