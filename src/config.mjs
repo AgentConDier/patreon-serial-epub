@@ -17,6 +17,9 @@ export const DEFAULT_CONFIG = {
   skipPostIds: [],
   collectionUrl: '',
   collectionOrder: 'published',
+  postprocess: {
+    all: []
+  }
 }
 
 export const COLLECTION_ORDERS = ['published', 'collection', 'collection-reversed']

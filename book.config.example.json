@@ -24,5 +24,9 @@
   "_collectionUrl": "Optional. Build from a Patreon collection instead: it replaces anchorPostId, include and exclude. skipPostIds still applies; extraPostIds adds posts the collection lacks (published order only).",
   "collectionUrl": "",
   "_collectionOrder": "published (by date), collection (as the creator arranged it), or collection-reversed.",
-  "collectionOrder": "published"
+  "collectionOrder": "published",
+  "_postprocess": "the list of postprocessing steps to run on all posts, or specific post IDs",
+  "postprocess": {
+    "all": []
+  }
 }
