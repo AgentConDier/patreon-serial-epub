@@ -37,10 +37,11 @@ function block(node) {
       return (node.content ?? []).map(inline).join('')
     case 'heading': {
       const level = node.attrs?.level ?? 2
+      // Headings shouldn't contain linebreaks, it's a formatting mistake if they do, so replace with spaces
+      // <br> in H1 breaks the corresponding pandoc TOC entry. foliate renders <br> inside headings, koreader does not
+      const content = (node.content ?? []).map(inline).join('').replace("\n", " ")
       // The post title is the H1, so author headings nest one level below it.
-      const linePrefix = `${'#'.repeat(Math.min(level + 1, 6))} `
-      // In case the heading contains line breaks, prefix each line instead of just the first
-      return (node.content ?? []).map(inline).join('').split("\n").map(s=>linePrefix+s).join("\n")
+      return `${'#'.repeat(Math.min(level + 1, 6))} ${content}`
     }
     case 'blockquote':
       return (node.content ?? [])
