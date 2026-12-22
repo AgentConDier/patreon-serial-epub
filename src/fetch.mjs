@@ -189,7 +189,7 @@ await main(async () => {
           extracted_images[post_file.media_id] = post_file.url
         }
         if (media_ids.filter(mi => !extracted_images.hasOwnProperty(mi)).length > 0) {
-          console.log(`Downloading post HTML page to extract media info for post ${post.id} ${attrs.title}`)
+          console.log(`Downloading HTML page to extract media info for post ${post.id} ${attrs.title}`)
           let additional_images
           try {
             additional_images = await extractMediaFromPost(page, attrs.url)
