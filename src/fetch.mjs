@@ -106,6 +106,65 @@ function toMarkdown(raw) {
   return `# ${raw.title}\n${images.join("")}\n${body}\n`
 }
 
+async function fetchCover(page, cfg) {
+  if (cfg.collectionId) {
+    const collection = await apiGet(
+      page,
+      `/api/collection/${cfg.collectionId}?include=cover_media&json-api-version=1.0&json-api-use-default-includes=false`,
+    )
+    const attrs = collection.data?.attributes ?? {}
+    const thumbnail = attrs.thumbnail
+    const media_id = collection.data?.relationships?.cover_media?.data?.id ?? null
+    if (thumbnail) {
+      let cover_url
+      if (Math.max(thumbnail.width, thumbnail.height) > ALTERNATE_COVER_THRESHOLD) {
+        cover_url = thumbnail[ALTERNATE_COVER]
+        if (!cover_url) {
+          const choices = Object.keys(thumbnail).filter(k => !(k=="width"||k=="height"))
+          throw new Error(`${ALTERNATE_COVER} cover image not available. Use one of: ${choices.join(", ")}`)
+        }
+      } else {
+        cover_url = thumbnail.original
+      }
+      const cover_prefix = `cover${cfg.collectionId}_${media_id ?? "thumbnail"}`
+      if (!imageLookup(cover_prefix)) {
+        await downloadImage(page, cover_url, cover_prefix)
+        console.log("Downloaded new cover image " + (media_id?`(mediaId ${media_id})`:"(collection thumbnail)"))
+        // Clean up any other, now outdated covers for this collection
+        const old_covers = readdirSync(MEDIA_DIR).filter(
+          (f) => f.startsWith(`cover${cfg.collectionId}_`) && f != cover_prefix
+        )
+        for (const c of old_covers) {
+          rmSync(join(MEDIA_DIR, c), {"recursive": true})
+        }
+      }
+      return
+    } else {
+      console.log(`No cover found for collectionId ${cfg.collectionId}`)
+    }
+  }
+
+  // If this is not a collection, or the collection didn't have an image, fall back to campaign thumbnail
+  const cover_prefix = `cover${cfg.campaignId}_avatar`
+  if (imageLookup(cover_prefix)) return
+  const campaign = await apiGet(
+    page,
+    `/api/campaigns/${cfg.campaignId}?include=avatar_photo_image_urls&json-api-version=1.0&json-api-use-default-includes=false`,
+  )
+  const avatar = campaign?.data.attributes?.avatar_photo_image_urls
+  if (!avatar) {
+    console.log(`Warning: no avatar image found for campaign ${cfg.campaignId}`)
+    return
+  }
+  const avatar_url = avatar[ALTERNATE_COVER]
+  if (!avatar_url) {
+    const choices = Object.keys(avatar)
+    throw new Error(`${ALTERNATE_COVER} avatar image not available. Use one of: ${choices.join(", ")}`)
+  }
+  await downloadImage(page, avatar_url, cover_prefix)
+  console.log("Downloaded campaign avatar image")
+}
+
 await main(async () => {
   const cfg = loadConfig()
   mkdirSync(RAW_DIR, { recursive: true })
@@ -123,40 +182,8 @@ await main(async () => {
       ? await collectionPosts(page, cfg)
       : await feedPosts(page, cfg)
 
-    if (cfg.collectionId) {
-      const collection = await apiGet(
-        page,
-        `/api/collection/${cfg.collectionId}?include=cover_media&json-api-version=1.0&json-api-use-default-includes=false`,
-      )
-      const attrs = collection.data?.attributes ?? {}
-      const thumbnail = attrs.thumbnail
-      const media_id = collection.data?.relationships?.cover_media?.data?.id ?? null
-      if (thumbnail && media_id) {
-        let cover_url
-        if (Math.max(thumbnail.width, thumbnail.height) > ALTERNATE_COVER_THRESHOLD) {
-          cover_url = thumbnail[ALTERNATE_COVER]
-          if (!cover_url) {
-            const choices = Object.keys(thumbnail).filter(k => !(k=="width"||k=="height"))
-            throw new Error(`${ALTERNATE_COVER} cover image not available. Use one of: ${choices.join(", ")}`)
-          }
-        } else {
-          cover_url = thumbnail.original
-        }
-        const cover_prefix = `cover${cfg.collectionId}_${media_id}`
-        if (!imageLookup(cover_prefix)) {
-          await downloadImage(page, cover_url, cover_prefix)
-          console.log(`Downloaded new cover image (mediaId ${media_id})`)
-          // Clean up any other, now outdated covers for this collection
-          const old_covers = readdirSync(MEDIA_DIR).filter(
-            (f) => f.startsWith(`cover${cfg.collectionId}_`) && f != cover_prefix
-          )
-          for (const c of old_covers) {
-            rmSync(join(MEDIA_DIR, c), {"recursive": true})
-          }
-        }
-      } else {
-        console.log(`No cover found for collectionId ${cfg.collectionId}`)
-      }
+    if (!cfg.skipCover) {
+      await fetchCover(page, cfg)
     }
 
     let downloaded = 0
@@ -181,7 +208,7 @@ await main(async () => {
       let doc = attrs.content_json_string ? JSON.parse(attrs.content_json_string) : null
 
       let images = null
-      if (attrs.post_type == "image_file") {
+      if (attrs.post_type == "image_file") { // only handles images attached to the post, images embedded in the text are not supported yet
         const media_ids = attrs.post_metadata?.image_order.map(mi => Number(mi)) ?? []
         let extracted_images = {}
         const post_file = attrs.post_file

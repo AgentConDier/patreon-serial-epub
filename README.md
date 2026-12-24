@@ -116,6 +116,20 @@ PSE_CONFIG=./other-book.config.json npm run update
 
 Copy `book.config.example.json` as a starting point, or run `init` and rename the result. Cached posts are shared across configs, so switching books doesn't re-download anything.
 
+## Images
+Two types of images are downloaded from patreon and included in the EPUB file:
+
+- book cover (uses the collection thumbnail if available, or the campaign avatar icon otherwise)
+- images attached to posts (but not those embedded in the text)
+
+If you don't like the cover image, you can disable it in your `book.config.json`:
+
+```json
+"skipCover": true
+```
+
+Alternatively, you can overwrite the cover by deleting the cached image and placing your own `jpg` or `png` file in the `content/media/cover123456_*` directory. (`123456` is either the collectionId or the campaignId, depending on which type of cover is available for that book)
+
 ## Post-processing (advanced)
 
 The `postprocess` option allows tweaking the intermediate markdown chapters (as the last step of the `fetch` subcommand). Post-processing is applied either to specific post IDs or to all posts.

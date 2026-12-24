@@ -15,6 +15,7 @@ export const DEFAULT_CONFIG = {
   exclude: 'poll|tour|kickstarter|merch|giveaway|q&a|announcement',
   extraPostIds: [],
   skipPostIds: [],
+  skipCover: false,
   collectionUrl: '',
   collectionOrder: 'published',
   postprocess: {

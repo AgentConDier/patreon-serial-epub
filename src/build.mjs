@@ -33,11 +33,16 @@ await main(async () => {
     `date: "${today}"`,
     `description: "Serialized Patreon posts, compiled ${today} for personal offline reading."`,
   ]
-  let cover = readdirSync(MEDIA_DIR).filter(f => f.startsWith(`cover${cfg.collectionId}_`))[0]
-  if (cover) {
-    cover = imageLookup(cover)
-    if (cover) {
-      metaData.push(`cover-image: "${escape(cover)}"`)
+  if (!cfg.skipCover) {
+    for (const id of [cfg.collectionId, cfg.campaignId]) {
+      let cover = readdirSync(MEDIA_DIR).filter(f => f.startsWith(`cover${id}_`))[0]
+      if (cover) {
+        cover = imageLookup(cover)
+        if (cover) {
+          metaData.push(`cover-image: "${escape(cover)}"`)
+          break
+        }
+      }
     }
   }
   metaData.push("---")
