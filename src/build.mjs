@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from './config.mjs'
 import { imageLookup } from './media.mjs'
@@ -68,6 +68,10 @@ await main(async () => {
     ],
     { stdio: ['ignore', 'inherit', 'inherit'] },
   )
+
+  if (!process.env.PSE_DEBUG) {
+    rmSync(metaPath)
+  }
 
   const words = chapters
     .map((c) => readFileSync(join(CH_DIR, c), 'utf8').split(/\s+/).length)
